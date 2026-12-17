@@ -1,0 +1,26 @@
+apiVersion: 1
+datasources:
+  - name: Lab Prometheus
+    uid: lab-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+  - name: Lab Loki
+    uid: lab-loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    jsonData:
+      derivedFields:
+        - name: Trace ID
+          matcherType: label
+          matcherRegex: trace_id
+          datasourceUid: lab-jaeger
+          url: '$${__value.raw}'
+          urlDisplayLabel: View linked trace
+  - name: Lab Jaeger
+    uid: lab-jaeger
+    type: jaeger
+    access: proxy
+    url: http://jaeger:16686

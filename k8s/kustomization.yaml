@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: telemetry-lab
+resources:
+  - namespace.yaml
+  - workloads.yaml
+  - backends.yaml
+configMapGenerator:
+  - name: lab-collector-config
+    files:
+      - config.yaml=config/collector.yaml
+  - name: lab-loki-config
+    files:
+      - config.yaml=config/loki.yaml
+  - name: lab-jaeger-config
+    files:
+      - config.yaml=config/jaeger.yaml
+images:
+  - name: telemetry-load-lab
+    newName: telemetry-load-lab
+    newTag: local

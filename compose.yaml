@@ -1,0 +1,89 @@
+name: telemetry-load-lab
+
+x-lab-service: &lab-service
+  image: telemetry-load-lab:local
+  depends_on:
+    - collector
+  logging:
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-lab-env: &lab-env
+  OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_TARGET:-http://collector:4318}"
+  TRACE_SAMPLE_RATIO: "${TRACE_SAMPLE_RATIO:-1}"
+
+services:
+  generator:
+    <<: *lab-service
+    build: .
+    environment:
+      <<: *lab-env
+      ROLE: generator
+    ports:
+      - "127.0.0.1:${CONTROL_PORT:-18080}:8080"
+
+  gateway:
+    <<: *lab-service
+    environment:
+      <<: *lab-env
+      ROLE: gateway
+
+  worker:
+    <<: *lab-service
+    environment:
+      <<: *lab-env
+      ROLE: worker
+
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.160.0@sha256:799dc6cf12c96192af37b5bdba804da8c10b3bc563b43cb90c3f3c58d9572ad6
+    command: ["--config=/etc/otelcol/lab.yaml"]
+    ports:
+      - "127.0.0.1:${COLLECTOR_METRICS_PORT:-19464}:9464"
+    volumes:
+      - ./config/collector.yaml:/etc/otelcol/lab.yaml:ro
+    depends_on:
+      - loki
+      - jaeger
+
+  loki:
+    image: grafana/loki:3.6.7
+    command: ["-config.file=/etc/loki/lab.yaml"]
+    volumes:
+      - ./config/loki.yaml:/etc/loki/lab.yaml:ro
+      - loki-data:/loki
+
+  jaeger:
+    image: jaegertracing/jaeger:2.12.0@sha256:4c8423cd8fa8b727bd632f0acda2cc39118f21a4bdcef322a6c9ddbeb6dcd424
+    command: ["--config=/etc/jaeger/lab.yaml"]
+    volumes:
+      - ./config/jaeger.yaml:/etc/jaeger/lab.yaml:ro
+
+  prometheus:
+    image: prom/prometheus:v3.13.2
+    command:
+      - --config.file=/etc/prometheus/lab.yaml
+      - --storage.tsdb.retention.time=24h
+      - --storage.tsdb.retention.size=512MB
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-19090}:9090"
+    volumes:
+      - ./config/prometheus.yaml:/etc/prometheus/lab.yaml:ro
+      - prometheus-data:/prometheus
+
+  grafana:
+    image: grafana/grafana:13.2.3
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}"
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-13000}:3000"
+    volumes:
+      - ./config/grafana/datasources.yaml:/etc/grafana/provisioning/datasources/lab.yaml:ro
+      - ./config/grafana/dashboards.yaml:/etc/grafana/provisioning/dashboards/lab.yaml:ro
+      - ./config/grafana/telemetry-lab.json:/var/lib/grafana/dashboards/telemetry-lab.json:ro
+      - grafana-data:/var/lib/grafana
+
+volumes:
+  grafana-data:
+  loki-data:
+  prometheus-data:
