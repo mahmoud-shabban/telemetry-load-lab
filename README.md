@@ -72,7 +72,40 @@ Your Collector needs pipelines for metrics, logs, and traces.
 Use `docker compose stop` to stop the lab while keeping metrics, logs, and
 Grafana data. Jaeger's in-memory traces are cleared on restart.
 
-## Kubernetes
+## Deploy to Kubernetes
 
-See [Kubernetes deployment](k8s/README.md) for image builds, Minikube loading,
-monitoring-stack integration, and the workload port-forward.
+From the lab directory on the Debian VM, build and load the shared image into
+Minikube. If the image is already loaded, start with `kubectl apply -k k8s`.
+
+```sh
+cd /root/gitops/telemetry-load-lab
+docker build -t telemetry-load-lab:local .
+minikube image load telemetry-load-lab:local
+kubectl apply -k k8s
+kubectl -n telemetry-lab get pods,svc
+```
+
+The manifests deploy the generator, gateway, worker, OpenTelemetry Collector,
+Loki, and Jaeger in the `telemetry-lab` namespace. To connect the lab to the
+VM's existing kube-prometheus-stack release named `prometheus` in the
+`monitoring` namespace, apply the ServiceMonitor and Grafana provisioning files.
+
+```sh
+kubectl apply -f k8s/monitoring
+```
+
+Leave this port-forward running in one terminal on the VM.
+
+```sh
+kubectl -n telemetry-lab port-forward svc/generator 28080:8080
+```
+
+From another terminal in the lab directory, change or pause the load.
+
+```sh
+python3 load.py --url http://127.0.0.1:28080/config --rps 50 --error-percent 20 --duration 120
+python3 load.py --url http://127.0.0.1:28080/config --rps 0
+```
+
+See the [Kubernetes deployment guide](k8s/README.md) for registry-based
+deployment, separate Docker targets, and worker scaling.
