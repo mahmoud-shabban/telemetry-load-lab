@@ -10,11 +10,14 @@ import (
 	"strconv"
 	"time"
 
+	prom "github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	otelprom "go.opentelemetry.io/otel/exporters/prometheus"
 	otellog "go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/propagation"
@@ -27,12 +30,13 @@ import (
 )
 
 type telemetry struct {
-	logger   otellog.Logger
-	json     *slog.Logger
-	calls    metric.Int64Counter
-	duration metric.Float64Histogram
-	inflight metric.Int64UpDownCounter
-	skipped  metric.Int64Counter
+	logger         otellog.Logger
+	metricsHandler http.Handler
+	json           *slog.Logger
+	calls          metric.Int64Counter
+	duration       metric.Float64Histogram
+	inflight       metric.Int64UpDownCounter
+	skipped        metric.Int64Counter
 }
 
 func configureTelemetry(ctx context.Context, service string) (*telemetry, func(context.Context) error, error) {
@@ -59,11 +63,23 @@ func configureTelemetry(ctx context.Context, service string) (*telemetry, func(c
 		return nil, nil, err
 	}
 
+	registry := prom.NewRegistry()
+	directExporter, err := otelprom.New(
+		otelprom.WithRegisterer(prom.WrapRegistererWith(prom.Labels{"telemetry_path": "direct"}, registry)),
+		otelprom.WithResourceAsConstantLabels(attribute.NewAllowKeysFilter(
+			semconv.ServiceNameKey, semconv.ServiceNamespaceKey, semconv.ServiceInstanceIDKey,
+		)),
+	)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	traces := sdktrace.NewTracerProvider(sdktrace.WithResource(res),
 		sdktrace.WithBatcher(traceExporter),
 		sdktrace.WithSampler(sdktrace.ParentBased(sdktrace.TraceIDRatioBased(ratio))))
 	metrics := sdkmetric.NewMeterProvider(sdkmetric.WithResource(res),
-		sdkmetric.WithReader(sdkmetric.NewPeriodicReader(metricExporter, sdkmetric.WithInterval(5*time.Second))))
+		sdkmetric.WithReader(sdkmetric.NewPeriodicReader(metricExporter, sdkmetric.WithInterval(5*time.Second))),
+		sdkmetric.WithReader(directExporter))
 	logs := sdklog.NewLoggerProvider(sdklog.WithResource(res),
 		sdklog.WithProcessor(sdklog.NewBatchProcessor(logExporter)))
 	otel.SetTracerProvider(traces)
@@ -89,7 +105,8 @@ func configureTelemetry(ctx context.Context, service string) (*telemetry, func(c
 		return nil, nil, err
 	}
 	t := &telemetry{logger: logs.Logger("telemetry-load-lab"), calls: calls, duration: duration, inflight: inflight, skipped: skipped,
-		json: slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", service)}
+		metricsHandler: promhttp.HandlerFor(registry, promhttp.HandlerOpts{}),
+		json:           slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", service)}
 	return t, func(ctx context.Context) error {
 		return errors.Join(logs.Shutdown(ctx), metrics.Shutdown(ctx), traces.Shutdown(ctx))
 	}, nil

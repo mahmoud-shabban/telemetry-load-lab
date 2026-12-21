@@ -5,6 +5,8 @@ resources:
   - namespace.yaml
   - workloads.yaml
   - backends.yaml
+  - collector-service-monitor.yaml
+  - gateway-service-monitor.yaml
 configMapGenerator:
   - name: lab-collector-config
     files:
@@ -17,5 +19,5 @@ configMapGenerator:
       - config.yaml=config/jaeger.yaml
 images:
   - name: telemetry-load-lab
-    newName: telemetry-load-lab
-    newTag: local
+    newName: coralsparrow/telemetry-load-lab
+    newTag: v1.0.0

@@ -17,18 +17,18 @@ docker build --target worker -t telemetry-lab-worker:local .
 For Minikube, build and load the shared image:
 
 ```sh
-docker build -t telemetry-load-lab:local .
-minikube image load telemetry-load-lab:local
+docker build -t telemetry-load-lab:metrics .
+minikube image load telemetry-load-lab:metrics
 ```
 
 For another cluster, tag and push the shared image to the registry your nodes
-can access. Set `images.newName` and `images.newTag` in
+can access. Use the base `kubectl apply -k k8s` after setting `images.newName` and `images.newTag` in
 `k8s/kustomization.yaml` to that repository and tag.
 
 ## Deploy
 
 ```sh
-kubectl apply -k k8s
+kubectl apply -k k8s-minikube
 kubectl -n telemetry-lab get deployments,pods,services
 ```
 
@@ -71,3 +71,5 @@ kubectl -n telemetry-lab scale deployment/worker --replicas=3
 The port-forward uses 28080 to coexist with the Compose lab on port 18080. The
 generator starts at 5 requests per second and resets its workload settings when
 its pod is recreated.
+
+See [Inspect gateway metrics with or without the Collector](../README.md#inspect-gateway-metrics-with-or-without-the-collector) for scrape and port-forward examples.

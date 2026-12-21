@@ -81,6 +81,7 @@ func run() error {
 	}()
 	client := &http.Client{Transport: otelhttp.NewTransport(http.DefaultTransport), Timeout: 4 * time.Second}
 	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", t.metricsHandler)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprintln(w, "ok") })
 	var generatorDone chan struct{}
 	switch role {
