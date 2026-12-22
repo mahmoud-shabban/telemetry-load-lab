@@ -17,8 +17,8 @@ docker build --target worker -t telemetry-lab-worker:local .
 For Minikube, build and load the shared image:
 
 ```sh
-docker build -t telemetry-load-lab:metrics .
-minikube image load telemetry-load-lab:metrics
+docker build -t telemetry-load-lab:fractional-errors .
+minikube image load telemetry-load-lab:fractional-errors
 ```
 
 For another cluster, tag and push the shared image to the registry your nodes

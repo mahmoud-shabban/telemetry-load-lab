@@ -1,0 +1,19 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: workload-monitor
+  labels:
+    service: gateway
+    release: prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: telemetry-load-lab
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [gateway, worker]
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 5s

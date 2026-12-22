@@ -9,4 +9,4 @@ patches:
     patch: |-
       - op: replace
         path: /spec/template/spec/containers/0/image
-        value: telemetry-load-lab:metrics
+        value: telemetry-load-lab:fractional-errors

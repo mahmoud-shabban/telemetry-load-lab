@@ -1,0 +1,34 @@
+version: "prometheus/v1"
+service: 'lab-service'
+labels:
+  owner: "sre"
+  repo: "sre/gateway"
+  tier: "2"
+slos:
+  - name: "requests-availability"
+    objective: 99.9
+    description: "Common SLO based on availability for HTTP request responses."
+    sli:
+      events:
+        error_query: | 
+          sum by (service_name)(
+            increase(lab_requests_total{outcome="error"}[{{.window}}])
+          )
+        total_query: |
+          sum by (service_name) (
+            increase(lab_requests_total[{{.window}}])
+          )
+    alerting:
+      name: MyLabHighErrorRate
+      labels:
+        category: "availability"
+      annotations:
+        summary: "High error rate on 'lab' requests responses"
+      page_alert:
+        labels:
+          severity: pageteam
+          routing_key: myteam
+      ticket_alert:
+        labels:
+          severity: "slack"
+          slack_channel: "#alerts-myteam"

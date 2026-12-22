@@ -25,18 +25,18 @@ import (
 const maxInFlight = 64
 
 type settings struct {
-	RPS          int `json:"rps"`
-	ErrorPercent int `json:"error_percent"`
-	MinDelayMS   int `json:"min_delay_ms"`
-	MaxDelayMS   int `json:"max_delay_ms"`
-	LogEvery     int `json:"log_every"`
+	RPS          int     `json:"rps"`
+	ErrorPercent float64 `json:"error_percent"`
+	MinDelayMS   int     `json:"min_delay_ms"`
+	MaxDelayMS   int     `json:"max_delay_ms"`
+	LogEvery     int     `json:"log_every"`
 }
 
 func (s settings) validate() error {
 	if s.RPS < 0 || s.RPS > 500 {
 		return errors.New("rps must be between 0 and 500")
 	}
-	if s.ErrorPercent < 0 || s.ErrorPercent > 100 {
+	if !(s.ErrorPercent >= 0 && s.ErrorPercent <= 100) {
 		return errors.New("error_percent must be between 0 and 100")
 	}
 	if s.MinDelayMS < 0 || s.MaxDelayMS < s.MinDelayMS || s.MaxDelayMS > 2000 {
@@ -173,7 +173,7 @@ func work(ctx context.Context, s settings) int {
 	case <-ctx.Done():
 		return http.StatusGatewayTimeout
 	case <-timer.C:
-		if rand.IntN(100) < s.ErrorPercent {
+		if rand.Float64() < s.ErrorPercent/100 {
 			return http.StatusServiceUnavailable
 		}
 		return http.StatusOK

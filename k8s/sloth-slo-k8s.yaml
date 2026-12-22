@@ -1,0 +1,42 @@
+apiVersion: sloth.slok.dev/v1
+kind: PrometheusServiceLevel
+metadata:
+  name: sloth-slo-my-service
+  namespace: monitoring
+  labels:
+    release: prometheus-stack
+spec:
+  service: 'lab-service'
+  labels:
+    owner: "sre"
+    repo: "sre/gateway"
+    tier: "2"
+    release: prometheus-stack
+  slos:
+    - name: "requests-availability"
+      objective: 99.9
+      description: "Common SLO based on availability for HTTP request responses."
+      sli:
+        events:
+          errorQuery: | 
+            sum by (service_name)(
+              increase(lab_requests_total{outcome="error"}[{{.window}}])
+            )
+          totalQuery: |
+            sum by (service_name) (
+              increase(lab_requests_total[{{.window}}])
+            )
+      alerting:
+        name: MyLabHighErrorRate
+        labels:
+          category: "availability"
+        annotations:
+          summary: "High error rate on 'lab' requests responses"
+        pageAlert:
+          labels:
+            severity: pageteam
+            routing_key: myteam
+        ticketAlert:
+          labels:
+            severity: "slack"
+            slack_channel: "#alerts-myteam"
