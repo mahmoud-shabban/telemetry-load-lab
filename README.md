@@ -1,5 +1,12 @@
 # Telemetry Load Lab
 
+## Lab architecture
+
+![Telemetry Load Lab architecture showing load.py controlling the generator, requests flowing through the gateway and worker, and telemetry flowing through the Collector to Prometheus, Loki, Jaeger, and Grafana.](./docs/lab-architecture.svg)
+
+The diagram shows the default load and failure settings. The generator makes
+the requests inside the lab. Use `load.py` to change the settings from the VM.
+
 Run an isolated, three-service workload on the Debian VM. The generator starts a
 trace for each request and calls the gateway, which calls the worker. The worker
 adds configurable latency and failures. Each service records request counts,
@@ -74,6 +81,67 @@ ssh -N -L 13000:127.0.0.1:13000 -L 19090:127.0.0.1:19090 -L 18080:127.0.0.1:1808
 - The generator control API is at `http://127.0.0.1:18080/config`. Use a GET to
   read its settings and a PUT with all fields to replace them.
 
+## Configure the workload
+
+The Go generator runs inside the lab. It starts at **5 requests per second**.
+Use `load.py` from the VM to read or change its settings over HTTP. The settings
+take effect without a restart and reset to their defaults when the generator
+container or pod is recreated.
+
+This example targets 50 requests per second:
+
+```json
+{
+  "rps": 50,
+  "error_percent": 5,
+  "min_delay_ms": 15,
+  "max_delay_ms": 80,
+  "log_every": 1
+}
+```
+
+| Setting | What it controls |
+| --- | --- |
+| `rps` | Target rate for one generator. Set it to an integer from 0 to 500. Set it to 0 to pause new requests while keeping the generator and its control API available. |
+| `error_percent` | Chance that a request reaching the worker returns HTTP 503. Set it to an integer from 0 to 100. At 5, about 1 in 20 worker requests fails over time. |
+| `min_delay_ms` | Minimum simulated processing delay at the worker, in milliseconds. |
+| `max_delay_ms` | Maximum simulated processing delay at the worker, in milliseconds. The worker picks a random delay in the inclusive range for each request. Use `0 <= min_delay_ms <= max_delay_ms <= 2000`. Set both to the same value for a fixed delay. |
+| `log_every` | Samples successful requests independently at each service. Set it to 1 to log every success, 10 to log about one in ten, or 0 to suppress success logs. Failures are always logged. The maximum is 10,000. |
+
+#### How `log_every` samples successful requests
+
+**Failed requests are always logged**, including when `log_every` is 0. If a
+single service handles 100 successful requests, expect these log counts:
+
+| Setting | Successful request logs |
+| --- | --- |
+| `"log_every": 1` | All 100. |
+| `"log_every": 10` | About 10, chosen randomly. |
+| `"log_every": 0` | Zero. |
+
+The generator, gateway, and worker make this choice independently. With
+`log_every: 10`, a successful request can have a gateway log entry and no
+worker log entry. Every request still counts in Prometheus metrics, and
+trace sampling stays the same.
+
+From the lab directory on the VM, read the current settings with
+`python3 load.py` for Docker Compose. To apply the example for two minutes:
+
+```sh
+python3 load.py --rps 50 --error-percent 5 --min-delay-ms 15 --max-delay-ms 80 --log-every 1 --duration 120
+```
+
+For Kubernetes, run `kubectl -n telemetry-lab port-forward svc/generator 28080:8080`
+in a separate terminal on the VM and add `--url http://127.0.0.1:28080/config`
+to the `load.py` command. The script keeps settings you omit. When you omit
+`--duration`, the new settings stay active until you change them or the
+generator restarts. If you call the API directly, use `GET /config` to read
+settings or `PUT /config` with the full JSON object to replace them.
+
+The script prints the VM's local time with its UTC offset after the generator
+accepts new settings. A timed run prints a second timestamp after the generator
+confirms that it restored the settings from before the run.
+
 ## Load exercises
 
 Run these commands on the VM from the lab directory. A timed run restores the
@@ -105,10 +173,8 @@ failed requests continue to be logged. You can also run
 instances. Set `TRACE_SAMPLE_RATIO` in `.env` and recreate the app containers to
 change the trace volume independently of metrics and logs.
 
-In Grafana Explore, choose **Lab Loki** and query
-`{service_namespace="telemetry-lab"} |= "synthetic request failed"`. Use a log's
-trace ID with the **Lab Jaeger** datasource to find the same request across all
-three services. Graph `sum by (service_name) (rate(lab_requests_total[1m]))`
+Use the [request walkthrough](#follow-one-request-in-grafana) to match a log
+to its trace. Graph `sum by (service_name) (rate(lab_requests_total[1m]))`
 in Prometheus to compare request rates.
 
 To use an existing Prometheus on the VM, add a scrape target for
@@ -118,6 +184,92 @@ Your Collector needs pipelines for metrics, logs, and traces.
 
 Use `docker compose stop` to stop the lab while keeping metrics, logs, and
 Grafana data. Jaeger's in-memory traces are cleared on restart.
+
+## Follow one request in Grafana
+
+The walkthrough needs a running generator, Loki, and Jaeger. The Compose lab
+includes both backends and provisions **Lab Loki** and **Lab Jaeger**. From the
+lab directory, start it with `docker compose up -d` when you're ready to run
+the exercise, and use the Grafana SSH tunnel above. For Kubernetes, the
+current `k8s/backends.yaml` has the Loki and Jaeger resources commented out.
+Enable those backends and apply `k8s/monitoring/grafana.yaml` after both
+services are running to use the Kubernetes Grafana instance.
+
+1. **Generate a small amount of traffic.** Keep `log_every=1` so each successful
+   request produces a log at each hop. This Compose example runs for two
+   minutes and restores the previous settings. For Kubernetes, forward the
+   generator's port and add `--url http://127.0.0.1:28080/config`.
+
+   ```sh
+   python3 load.py --rps 5 --log-every 1 --duration 120
+   ```
+
+2. **Find a generator log.** In Grafana, open **Explore** and choose
+   **Lab Loki**. Set the time range to **Last 5 minutes**. In the LogQL editor,
+   run the query below, expand a recent row, and copy its `trace_id`. Use
+   **View linked trace** if Grafana shows it on the expanded row.
+
+   ```logql
+   {service_namespace="telemetry-lab", service_name="lab-generator"}
+   ```
+
+3. **Find the same ID across all three services.** Run this query in Loki
+   using the trace ID you copied. Look for `lab-generator`, `lab-gateway`,
+   and `lab-worker` in the results. Compare their `duration_ms` and
+   `http_status_code` fields.
+
+   ```logql
+   {service_namespace="telemetry-lab"} | trace_id="PASTE_TRACE_ID_HERE"
+   ```
+
+4. **Open the trace waterfall.** In a second Explore pane, select
+   **Lab Jaeger**, choose **TraceID** as the query type, paste the same ID,
+   and run the query. Expand the generator's `generate request` span to
+   follow its HTTP client call to the gateway's `POST /work` server span
+   and the gateway's HTTP client call to the worker's `POST /work` server
+   span. Click a span to inspect its duration, status, and attributes.
+   [Grafana’s Jaeger query guide](https://grafana.com/docs/grafana/latest/datasources/jaeger/query-editor/#query-by-trace-id)
+
+   ```text
+   lab-generator  generate request
+   └─ lab-generator  HTTP client POST
+      └─ lab-gateway  POST /work
+         └─ lab-gateway  HTTP client POST
+            └─ lab-worker  POST /work
+   ```
+
+Loki rows may arrive out of order because the services export logs
+independently. Use Jaeger's parent and child spans to follow the request order.
+If a log's trace is missing, try a newer request after a few seconds. To
+record every trace during the exercise, use `TRACE_SAMPLE_RATIO=1`. Jaeger
+keeps traces in memory, so use a recent request after a restart.
+
+## Interpret the lab data
+
+- **Traffic and saturation.** Compare the configured `rps` with the
+  generator's completed request rate from `lab_requests_total`. The generator
+  can have 64 requests in flight. If the in-flight gauge stays near 64 and
+  `lab_load_skipped_total` rises, the generator is skipping scheduled work and
+  completed throughput can fall below the target. Skipped work has no HTTP
+  response and is counted separately from failures.
+- **Failures.** At an observed worker rate of 50 requests per second and
+  `error_percent=5`, expect roughly 2.5 injected worker failures per second over
+  time. The count varies across short windows. A worker's `503` can be seen
+  at the gateway and generator as well. A `502` indicates an upstream call
+  failed. Group by `service_name` to track failures at each hop separately.
+- **Latency.** Compare worker p95 with gateway and generator p95. The delay
+  you configure belongs to the worker. The caller-side measurements also
+  include network and downstream time. The histogram reports seconds, so
+  `0.08` on a p95 query means 80 ms.
+- **Logs and traces.** Set `log_every=1` to see every success while testing and
+  use a higher value to reduce log volume. Filter by service and `trace_id`
+  in Loki, then use that ID in Jaeger to follow the request. Trace sampling
+  can leave some log IDs without a stored trace.
+- **Scrape paths and query windows.** Select the Collector or the direct scrape
+  when querying a workload. If both are active, use the `telemetry_path`
+  filters shown below. Give the dashboard several scrapes to show a change,
+  and use a range that covers the exercise. Earlier traffic can influence a
+  rolling rate or p95 until it leaves that range.
 
 ## Deploy to Kubernetes
 
@@ -219,6 +371,34 @@ requests, `lab_requests_total{service_name="lab-gateway",telemetry_path="direct"
 selects the direct scrape, and
 `lab_requests_total{service_name="lab-gateway",telemetry_path!="direct"}`
 selects the Collector scrape.
+
+### Troubleshoot missing worker metrics in Grafana
+
+The worker exposes `GET /metrics` on port `8080` and also sends metrics to
+the OpenTelemetry Collector. Prometheus was already collecting the worker's
+metrics through the Collector. The original direct scrape ServiceMonitor
+selected only the gateway, so Grafana queries filtered to
+`telemetry_path="direct"` or `job="worker"` returned no worker data.
+
+The `workload-monitor` ServiceMonitor in `k8s/gateway-service-monitor.yaml`
+now selects both `gateway` and `worker` Services with the
+`app.kubernetes.io/part-of: telemetry-load-lab` label. It scrapes `/metrics`
+on each Service's named `http` port every five seconds. The Collector scrape
+remains available as a separate source.
+
+In **Grafana → Explore**, select the **Prometheus** datasource and run:
+
+```promql
+sum by (outcome) (
+  rate(lab_requests_total{service_name="lab-worker", telemetry_path="direct"}[2m])
+)
+```
+
+This shows worker success and error rates from the direct scrape. To use the
+Collector copy, replace `telemetry_path="direct"` with
+`telemetry_path!="direct"`. Select one scrape path per query so each request
+counts once. In Prometheus **Status → Targets**, the worker target under
+`serviceMonitor/telemetry-lab/workload-monitor/0` should be `UP`.
 
 ### Prometheus metric labels
 

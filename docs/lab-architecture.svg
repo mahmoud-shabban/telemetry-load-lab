@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1056" viewBox="0 0 1440 1056" role="img" aria-labelledby="title description">
+  <title id="title">Telemetry Load Lab architecture</title>
+  <desc id="description">The Python load tool changes the settings of the in-cluster generator. The generator calls the gateway, which calls the worker. All three send metrics, logs and traces to the OpenTelemetry Collector. Prometheus scrapes the Collector, Loki stores logs and Jaeger stores traces. Grafana queries all three backends. The generator defaults to five requests per second with a 64-request concurrency limit. The worker adds 15 to 80 milliseconds of delay and returns an injected HTTP 503 about five percent of the time.</desc>
+  <defs>
+    <marker id="request-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M0 0l10 5-10 5z" fill="#2563eb"/>
+    </marker>
+    <marker id="signal-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M0 0l10 5-10 5z" fill="#087f74"/>
+    </marker>
+    <style>
+      .title,.subtitle,.eyebrow,.box-title,.label,.body,.arrow-label,.note {font-family:"DejaVu Sans","Segoe UI",sans-serif}
+      .title {font-size:42px;font-weight:700;fill:#0f2138}
+      .subtitle {font-size:19px;fill:#46596e}
+      .eyebrow {font-size:13px;font-weight:700;letter-spacing:1.6px;fill:#425872}
+      .box-title {font-size:24px;font-weight:700;fill:#0f2138}
+      .label {font-size:15px;font-weight:700;fill:#284361}
+      .body {font-size:15.5px;fill:#3e536b}
+      .arrow-label {font-size:13px;font-weight:700;fill:#0c6b63;paint-order:stroke;stroke:#f7f9fc;stroke-width:7px;stroke-linejoin:round}
+      .request-label {font-size:11px;fill:#1b53af;stroke:#edf4ff}
+      .note {font-size:15px;fill:#405873}
+      .request {fill:none;stroke:#2563eb;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+      .signal {fill:none;stroke:#087f74;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+      .card {fill:#fff;stroke:#bccde0;stroke-width:1.5}
+    </style>
+  </defs>
+
+  <rect width="1440" height="1056" fill="#f7f9fc"/>
+  <rect x="54" y="48" width="6" height="78" rx="3" fill="#2563eb"/>
+  <text class="title" x="78" y="82">Telemetry Load Lab</text>
+  <text class="subtitle" x="79" y="117">Control the workload, follow one request, and find its telemetry in Grafana</text>
+
+  <rect x="345" y="155" width="1041" height="262" rx="20" fill="#edf4ff" stroke="#b5cdef" stroke-width="1.5"/>
+  <text class="eyebrow" x="371" y="189">WORKLOAD · KUBERNETES OR DOCKER COMPOSE</text>
+  <text class="eyebrow" x="55" y="198">CONTROL FROM THE VM</text>
+
+  <!-- Workload and control paths. -->
+  <path class="request" d="M313 284H370" stroke-dasharray="6 6" marker-end="url(#request-arrow)"/>
+  <path class="request" d="M647 284H724" marker-end="url(#request-arrow)"/>
+  <path class="request" d="M1001 284H1078" marker-end="url(#request-arrow)"/>
+  <text class="arrow-label request-label" x="685" y="268" text-anchor="middle">POST /work</text>
+  <text class="arrow-label request-label" x="1040" y="268" text-anchor="middle">POST /work</text>
+
+  <!-- Telemetry travels down from the three services to the Collector. -->
+  <path class="signal" d="M508 382V448H1216V382M862 382V448"/>
+  <path class="signal" d="M720 448V515" marker-end="url(#signal-arrow)"/>
+  <circle cx="508" cy="448" r="3.5" fill="#087f74"/>
+  <circle cx="862" cy="448" r="3.5" fill="#087f74"/>
+  <circle cx="1216" cy="448" r="3.5" fill="#087f74"/>
+  <text class="arrow-label" x="720" y="477" text-anchor="middle">Metrics, logs and traces over OTLP/HTTP</text>
+
+  <rect class="card" x="54" y="218" width="259" height="164" rx="15"/>
+  <text class="box-title" x="75" y="256">load.py</text>
+  <text class="body" x="75" y="285">Reads or updates settings</text>
+  <text class="label" x="75" y="313">GET /config · PUT /config</text>
+  <text class="body" x="75" y="341">Kubernetes port-forward</text>
+  <text class="body" x="75" y="362">localhost:28080 → :8080</text>
+
+  <rect class="card" x="370" y="216" width="277" height="166" rx="15"/>
+  <text class="box-title" x="391" y="254">Generator</text>
+  <g id="generator-user-symbol" role="img" aria-label="Simulated user">
+    <circle cx="610" cy="247" r="17" fill="#edf4ff" stroke="#b5cdef" stroke-width="1.2"/>
+    <circle cx="610" cy="242" r="4.2" fill="none" stroke="#1b53af" stroke-width="1.7"/>
+    <path d="M602 255v-2a8 8 0 0 1 16 0v2" fill="none" stroke="#1b53af" stroke-width="1.7" stroke-linecap="round"/>
+  </g>
+  <text class="body" x="391" y="281">Plays the role of users</text>
+  <text class="body" x="391" y="307">5 requests/s default · 0 pauses</text>
+  <text class="body" x="391" y="332">64 requests in flight maximum</text>
+  <text class="body" x="391" y="356">Skips work when slots are full</text>
+
+  <rect class="card" x="724" y="216" width="277" height="166" rx="15"/>
+  <text class="box-title" x="745" y="254">Gateway</text>
+  <text class="body" x="745" y="281">First application hop</text>
+  <text class="body" x="745" y="307">Internal Service on port 8080</text>
+  <text class="body" x="745" y="332">Forwards requests to worker</text>
+  <text class="body" x="745" y="356">Connection failure → HTTP 502</text>
+
+  <rect class="card" x="1078" y="216" width="277" height="166" rx="15"/>
+  <text class="box-title" x="1099" y="254">Worker</text>
+  <text class="body" x="1099" y="281">Simulates application work</text>
+  <text class="body" x="1099" y="307">15–80 ms random delay</text>
+  <text class="body" x="1099" y="332">5% chance of HTTP 503</text>
+  <text class="body" x="1099" y="356">Otherwise returns HTTP 200</text>
+
+  <rect class="card" x="54" y="513" width="421" height="116" rx="15"/>
+  <text class="eyebrow" x="75" y="542">LOGGING RULE AT EACH SERVICE</text>
+  <text class="body" x="75" y="570">log_every: 1 logs every success.</text>
+  <text class="body" x="75" y="594">log_every: 10 logs about one in ten successes.</text>
+  <text class="body" x="75" y="616">Failures are always logged with trace IDs.</text>
+
+  <rect x="520" y="515" width="400" height="114" rx="15" fill="#e3f6f1" stroke="#75b6a9" stroke-width="1.5"/>
+  <text class="box-title" x="720" y="556" text-anchor="middle">OpenTelemetry Collector</text>
+  <text class="body" x="720" y="588" text-anchor="middle">Receives telemetry on port 4318</text>
+
+  <rect x="965" y="513" width="421" height="116" rx="15" fill="#fff" stroke="#91a8c4" stroke-width="1.5" stroke-dasharray="6 5"/>
+  <text class="eyebrow" x="987" y="542">OPTIONAL DIRECT SCRAPE</text>
+  <text class="body" x="987" y="570">Each workload also exposes :8080/metrics.</text>
+  <text class="body" x="987" y="594">Direct samples carry telemetry_path="direct".</text>
+  <text class="body" x="987" y="616">Use one scrape path to avoid double-counting.</text>
+
+  <!-- The arrows show data flow from the Collector to the telemetry backends. -->
+  <path class="signal" d="M720 629V654H235V696" marker-end="url(#signal-arrow)"/>
+  <path class="signal" d="M720 629V696" marker-end="url(#signal-arrow)"/>
+  <path class="signal" d="M720 654H1205V696" marker-end="url(#signal-arrow)"/>
+  <text class="arrow-label" x="235" y="677" text-anchor="middle">Scrapes Collector :9464/metrics</text>
+  <text class="arrow-label" x="720" y="677" text-anchor="middle">Receives OTLP logs</text>
+  <text class="arrow-label" x="1205" y="677" text-anchor="middle">Receives OTLP traces</text>
+
+  <rect class="card" x="54" y="696" width="362" height="100" rx="15"/>
+  <text class="box-title" x="235" y="736" text-anchor="middle">Prometheus</text>
+  <text class="body" x="235" y="767" text-anchor="middle">Request rate, failures and p95 latency</text>
+
+  <rect class="card" x="539" y="696" width="362" height="100" rx="15"/>
+  <text class="box-title" x="720" y="736" text-anchor="middle">Loki</text>
+  <text class="body" x="720" y="767" text-anchor="middle">Structured logs with trace IDs</text>
+
+  <rect class="card" x="1024" y="696" width="362" height="100" rx="15"/>
+  <text class="box-title" x="1205" y="736" text-anchor="middle">Jaeger</text>
+  <text class="body" x="1205" y="767" text-anchor="middle">Distributed traces across the request path</text>
+
+  <!-- Grafana reads from all three backends. -->
+  <path class="signal" d="M235 796V835H1205V796M720 796V835"/>
+  <path class="signal" d="M720 835V874" marker-end="url(#signal-arrow)"/>
+  <text class="arrow-label" x="720" y="855" text-anchor="middle">Grafana queries all three backends</text>
+  <rect x="475" y="874" width="490" height="88" rx="15" fill="#fff5e6" stroke="#d6a960" stroke-width="1.5"/>
+  <text class="box-title" x="720" y="910" text-anchor="middle">Grafana</text>
+  <text class="body" x="720" y="939" text-anchor="middle">Dashboard and Explore link metrics, logs and traces</text>
+
+  <path d="M54 997H1386" stroke="#d5dfeb" stroke-width="1"/>
+  <path class="request" d="M56 1020H87" marker-end="url(#request-arrow)"/>
+  <text class="note" x="99" y="1025">Workload requests</text>
+  <path class="request" d="M290 1020H321" stroke-dasharray="6 6" marker-end="url(#request-arrow)"/>
+  <text class="note" x="333" y="1025">Configuration</text>
+  <path class="signal" d="M490 1020H521" marker-end="url(#signal-arrow)"/>
+  <text class="note" x="533" y="1025">Telemetry data</text>
+  <text class="note" x="1386" y="1025" text-anchor="end">Defaults shown. Change the workload with load.py.</text>
+</svg>
