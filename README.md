@@ -103,7 +103,7 @@ This example targets 50 requests per second:
 | Setting | What it controls |
 | --- | --- |
 | `rps` | Target rate for one generator. Set it to an integer from 0 to 500. Set it to 0 to pause new requests while keeping the generator and its control API available. |
-| `error_percent` | Chance that a request reaching the worker returns HTTP 503. Set it to an integer from 0 to 100. At 5, about 1 in 20 worker requests fails over time. |
+| `error_percent` | Chance that a request reaching the worker returns HTTP 503. Accepts decimals from 0 to 100. At 5, about 1 in 20 worker requests fails over time. |
 | `min_delay_ms` | Minimum simulated processing delay at the worker, in milliseconds. |
 | `max_delay_ms` | Maximum simulated processing delay at the worker, in milliseconds. The worker picks a random delay in the inclusive range for each request. Use `0 <= min_delay_ms <= max_delay_ms <= 2000`. Set both to the same value for a fixed delay. |
 | `log_every` | Samples successful requests independently at each service. Set it to 1 to log every success, 10 to log about one in ten, or 0 to suppress success logs. Failures are always logged. The maximum is 10,000. |
@@ -141,6 +141,35 @@ settings or `PUT /config` with the full JSON object to replace them.
 The script prints the VM's local time with its UTC offset after the generator
 accepts new settings. A timed run prints a second timestamp after the generator
 confirms that it restored the settings from before the run.
+
+### Simulate a high availability target
+
+Set `error_percent` to `100 - target availability`. These rates are the
+expected availability for requests reaching the worker. Actual results
+vary over short windows. Upstream connection failures can lower end-to-end
+availability.
+
+| Expected simulated availability | `--error-percent` | Average injected failures |
+| --- | --- | --- |
+| 99.9% | `0.1` | 1 per 1,000 worker requests |
+| 99.99% | `0.01` | 1 per 10,000 worker requests |
+| 99.999% | `0.001` | 1 per 100,000 worker requests |
+
+With the Kubernetes generator port-forward running, simulate 99.9%
+availability for one hour and then restore the previous settings:
+
+```sh
+python3 load.py --url http://127.0.0.1:28080/config --error-percent 0.1 --duration 3600
+```
+
+Measure the worker's success ratio over a window with enough traffic.
+Use the same window as the exercise and one scrape path to avoid
+double-counting.
+
+```promql
+100 * sum(increase(lab_requests_total{service_name="lab-worker", outcome="success", telemetry_path!="direct"}[1h]))
+    / sum(increase(lab_requests_total{service_name="lab-worker", telemetry_path!="direct"}[1h]))
+```
 
 ## Load exercises
 
@@ -278,8 +307,8 @@ Minikube. If the image is already loaded, start with `kubectl apply -k k8s-minik
 
 ```sh
 cd /root/gitops/telemetry-load-lab
-docker build -t telemetry-load-lab:metrics .
-minikube image load telemetry-load-lab:metrics
+docker build -t telemetry-load-lab:fractional-errors .
+minikube image load telemetry-load-lab:fractional-errors
 kubectl apply -k k8s-minikube
 kubectl -n telemetry-lab get pods,svc
 ```

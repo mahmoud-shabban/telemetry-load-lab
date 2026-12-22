@@ -5,10 +5,20 @@ import json
 import time
 from urllib.request import Request, urlopen
 
+def error_percentage(value):
+    try:
+        percentage = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("error percentage must be a number") from None
+    if not 0 <= percentage <= 100:
+        raise argparse.ArgumentTypeError("error percentage must be between 0 and 100")
+    return percentage
+
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--url", default="http://127.0.0.1:18080/config")
 parser.add_argument("--rps", type=int)
-parser.add_argument("--error-percent", type=int)
+parser.add_argument("--error-percent", type=error_percentage, help="worker failure percentage, accepts decimals")
 parser.add_argument("--min-delay-ms", type=int)
 parser.add_argument("--max-delay-ms", type=int)
 parser.add_argument("--log-every", type=int)
